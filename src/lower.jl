@@ -10,11 +10,33 @@ struct Periodic end
 
 """
     Open()
+    Open(axes::Bool...)
 
 Open boundaries: bonds whose target lies outside the sample are dropped.
-Not yet supported by the compiled kernels; [`build`](@ref) throws.
+`Open()` opens every lattice axis; `Open(false, false, true)` opens only the
+axes marked `true` and keeps the others periodic (e.g. a slab open along its
+third axis).
 """
-struct Open end
+struct Open{N}
+    axes::NTuple{N,Bool}
+end
+Open() = Open{0}(())
+Open(axes::Bool...) = Open(axes)
+
+"""
+    open_axes(boundary, LD)
+
+Per-axis open flags (`true` = open) for a boundary policy on an `LD`-dimensional
+lattice, as the `MVector{LD,Bool}` the compiled kernels consume.
+"""
+open_axes(::Periodic, LD::Int) = MVector{LD,Bool}(ntuple(_ -> false, LD))
+function open_axes(boundary::Open{N}, LD::Int) where {N}
+    N == 0 && return MVector{LD,Bool}(ntuple(_ -> true, LD))
+    N == LD || throw(
+        ArgumentError("Open$(boundary.axes) has $N axes; the lattice dimension is $LD"),
+    )
+    MVector{LD,Bool}(boundary.axes)
+end
 
 """
     Twisted(θ...)
@@ -263,7 +285,7 @@ function recipe_deps(depends_on, schema::ParameterSchema, field_names::Set{Symbo
 end
 
 """
-    lower(model, L, params, all_fields)
+    lower(model, L, params, all_fields; open = all-periodic)
 
 Lower a [`HamiltonianModel`](@ref) into the legacy `HamiltonianBuilder` IR.
 Generated callback wrappers and materialized cache arrays are inserted into
@@ -274,7 +296,8 @@ function lower(
     model::HamiltonianModel{RD,LD},
     L::MVector{LD,Int},
     params::Dict{Symbol,ComplexF64},
-    all_fields::Dict{Symbol,Any},
+    all_fields::Dict{Symbol,Any};
+    open::MVector{LD,Bool} = MVector{LD,Bool}(ntuple(_ -> false, LD)),
 ) where {RD,LD}
     lattice = model.lattice
     d = norbitals(lattice)
@@ -404,6 +427,7 @@ function lower(
         T = T,
         d = d,
         L = L,
+        open = open,
         params = params,
         fields = all_fields,
     )
@@ -534,8 +558,8 @@ end
 Realize a model at finite size and compile it into a [`LatticeHamiltonian`](@ref).
 `size` is a tuple (or splatted integers) with one extent per lattice
 dimension. `parameters` overrides declared defaults; `fields` supplies a
-concrete value for every declared field. Only `Periodic()` boundaries are
-supported in this version.
+concrete value for every declared field. `boundary` is `Periodic()` or
+[`Open`](@ref) (all axes, or per axis); `Twisted` is not supported yet.
 
 The compiled kernels are runtime-generated functions
 (RuntimeGeneratedFunctions.jl), so the returned Hamiltonian is immediately
@@ -560,10 +584,10 @@ function build(
     parameters::NamedTuple = NamedTuple(),
     fields::NamedTuple = NamedTuple(),
 ) where {RD,LD}
-    boundary isa Periodic || throw(
+    boundary isa Union{Periodic,Open} || throw(
         ArgumentError(
             "$(typeof(boundary)) boundaries require backend support; " *
-            "only Periodic() is available in this version",
+            "only Periodic() and Open() are available in this version",
         ),
     )
     length(dimensions) == LD || error(
@@ -642,7 +666,7 @@ function build(
     # values; the callback warning already fired at model construction.
     validate_model(model, params, false)
 
-    builder, recipes = lower(model, L, params, all_fields)
+    builder, recipes = lower(model, L, params, all_fields; open = open_axes(boundary, LD))
     A = model.lattice.A
     build(
         builder,

@@ -59,6 +59,9 @@ It expects the following types of expressions, supplied in any order.
     The onsite expression `(0, 0, ...) -> M` doubles as the potential:
     the diagonal of `M` is the per-orbital on-site potential, and off-diagonal
     entries become an on-site orbital hopping.
+  - Optional `open = [b1, b2, ...]`: A vector of `lattice_dim` Booleans, one per lattice
+    direction. `true` marks that axis as open (no wrap-around); `false` — the default for
+    every axis — keeps it periodic.
   - Assignments `name = value`, evaluated in the calling module at macro expansion time.
     A `Number` value declares an adjustable scalar parameter, stored in `H.params`
     (mutating `H.params[:t]` changes the Hamiltonian without recompiling).
