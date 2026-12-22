@@ -190,7 +190,7 @@ FM_SPAN_H = @test_logs (:warn, r"spans the full system") build(FM_SPAN_MODEL, (3
         @test_throws ErrorException build(FM_CHAIN_MODEL, (0,))
         @test_throws ErrorException build(FM_CHAIN_MODEL, (10,); parameters = (q = 1.0,))
         @test_throws ErrorException build(FM_SPAN_MODEL, (2,))  # |a| > L
-        @test_throws ArgumentError build(FM_CHAIN_MODEL, (10,); boundary = Open())
+        @test_throws ArgumentError build(FM_CHAIN_MODEL, (10,); boundary = Open(true, false))  # wrong axis count
         @test_throws ArgumentError build(FM_CHAIN_MODEL, (10,); boundary = Twisted(0.1))
     end
 

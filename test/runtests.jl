@@ -26,6 +26,7 @@ include("wavefunction_helpers.jl")
         include("frontend_local.jl")
         include("frontend_geometry.jl")
         include("function_local_build.jl")
+        include("frontend_open.jl")
     end
 
     @testset "Precompilation" begin
